@@ -2,7 +2,7 @@
   "name": "QR-Code Generator",
   "short_name": "QR Generator",
   "description": "Erstelle QR-Codes aus Links und beliebigen Texten.",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
