@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#10131b">
+  <meta name="description" content="Erstelle QR-Codes aus Links und beliebigen Texten.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="QR Generator">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>QR-Code Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10131b;
+      --panel: #1a2030;
+      --panel2: #252d40;
+      --text: #f3f5fa;
+      --muted: #aab3c5;
+      --accent: #8b7cff;
+      --accent2: #6b5ce7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: max(32px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #252044 0, var(--bg) 48%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    .app {
+      width: min(100%, 560px);
+      padding: 30px;
+      border: 1px solid #343c52;
+      border-radius: 22px;
+      background: color-mix(in srgb, var(--panel) 94%, transparent);
+      box-shadow: 0 24px 70px #0008;
+    }
+    h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 5vw, 2.2rem); }
+    .subtitle { margin: 0 0 24px; color: var(--muted); line-height: 1.5; }
+    label { display: block; margin: 0 0 9px; font-weight: 650; }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      resize: vertical;
+      padding: 14px;
+      border: 1px solid #46506a;
+      border-radius: 12px;
+      outline: none;
+      background: #111725;
+      color: var(--text);
+      font: inherit;
+      line-height: 1.5;
+    }
+    textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #8b7cff30; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+      transition: transform .15s, opacity .15s;
+    }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .primary { color: white; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+    .secondary { color: var(--text); background: var(--panel2); border: 1px solid #46506a; }
+    .result {
+      display: grid;
+      justify-items: center;
+      gap: 12px;
+      margin-top: 26px;
+      padding: 22px 14px;
+      border-radius: 16px;
+      background: #111725;
+      border: 1px solid #30394f;
+    }
+    #qrcode {
+      min-width: 220px;
+      min-height: 220px;
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      border-radius: 10px;
+      background: white;
+    }
+    #qrcode img, #qrcode canvas { display: block; max-width: 100%; height: auto; }
+    .placeholder { color: #64708a; text-align: center; font-size: .9rem; }
+    #status { min-height: 1.3em; color: var(--muted); text-align: center; font-size: .9rem; }
+    .hint { margin: 18px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    @media (max-width: 480px) { .app { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>QR-Code Generator</h1>
+    <p class="subtitle">Erstelle einen QR-Code aus einem Link, Text oder anderen Informationen.</p>
+
+    <label for="content">Dein Inhalt</label>
+    <textarea id="content" placeholder="https://beispiel.de oder beliebiger Text …" spellcheck="false"></textarea>
+
+    <div class="actions">
+      <button class="primary" id="generate">QR-Code erstellen</button>
+      <button class="secondary" id="clear" type="button">Leeren</button>
+    </div>
+
+    <section class="result" aria-live="polite">
+      <div id="qrcode"><span class="placeholder">Dein QR-Code erscheint hier.</span></div>
+      <div id="status">Noch kein QR-Code erstellt.</div>
+      <button class="secondary" id="download" type="button" disabled>PNG herunterladen</button>
+    </section>
+
+    <p class="hint">Tipp: Gib bei Webseiten die vollständige Adresse inklusive <strong>https://</strong> ein. Der QR-Code speichert genau den eingegebenen Inhalt.</p>
+  </main>
+
+  <!-- QRCode.js wird beim Öffnen der Seite aus dem Internet geladen. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    const input = document.getElementById('content');
+    const output = document.getElementById('qrcode');
+    const status = document.getElementById('status');
+    const downloadButton = document.getElementById('download');
+    let currentCanvas = null;
+
+    function createQrCode() {
+      const value = input.value.trim();
+
+      if (!value) {
+        status.textContent = 'Bitte gib zuerst einen Text oder Link ein.';
+        input.focus();
+        return;
+      }
+
+      if (typeof QRCode === 'undefined') {
+        status.textContent = 'Die QR-Code-Bibliothek konnte nicht geladen werden. Prüfe deine Internetverbindung.';
+        return;
+      }
+
+      output.innerHTML = '';
+      currentCanvas = null;
+
+      try {
+        new QRCode(output, {
+          text: value,
+          width: 240,
+          height: 240,
+          colorDark: '#111111',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+
+        // QRCode.js rendert je nach Browser zunächst ein Canvas oder ein Bild.
+        setTimeout(() => {
+          currentCanvas = output.querySelector('canvas');
+          const image = output.querySelector('img');
+
+          if (!currentCanvas && image) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 240;
+            canvas.height = 240;
+            const context = canvas.getContext('2d');
+            const drawImage = () => {
+              context.fillStyle = '#ffffff';
+              context.fillRect(0, 0, 240, 240);
+              context.drawImage(image, 0, 0, 240, 240);
+              currentCanvas = canvas;
+            };
+            if (image.complete) drawImage();
+            else image.onload = drawImage;
+          }
+
+          downloadButton.disabled = false;
+          status.textContent = 'QR-Code erfolgreich erstellt.';
+        }, 100);
+      } catch (error) {
+        status.textContent = 'Der Inhalt konnte nicht als QR-Code erstellt werden.';
+        downloadButton.disabled = true;
+      }
+    }
+
+    document.getElementById('generate').addEventListener('click', createQrCode);
+
+    input.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') createQrCode();
+    });
+
+    document.getElementById('clear').addEventListener('click', () => {
+      input.value = '';
+      output.innerHTML = '<span class="placeholder">Dein QR-Code erscheint hier.</span>';
+      currentCanvas = null;
+      downloadButton.disabled = true;
+      status.textContent = 'Eingabe geleert.';
+      input.focus();
+    });
+
+    downloadButton.addEventListener('click', () => {
+      if (!currentCanvas) {
+        status.textContent = 'Der QR-Code ist noch nicht bereit. Versuche es erneut.';
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = 'qr-code.png';
+      link.href = currentCanvas.toDataURL('image/png');
+      link.click();
+    });
+  </script>
+</body>
+</html>
