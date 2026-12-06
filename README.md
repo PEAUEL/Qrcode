@@ -1,2 +1,0 @@
-# Qrcode
-Ein simpler qrcodegenerator
